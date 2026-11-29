@@ -24,6 +24,7 @@ jobs:
 
       - name: Build unsigned iOS app
         run: |
+          if [ -f ios/App/Podfile ]; then (cd ios/App && pod install); fi),
           xcodebuild -workspace ios/App/App.xcworkspace \
             -scheme App \
             -configuration Release \
