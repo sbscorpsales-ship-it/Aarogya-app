@@ -2,12 +2,14 @@ name: Build iOS IPA
 
 on:
   push:
-    branches: [ "main" ]
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
   build-ios:
     runs-on: macos-latest
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -15,33 +17,59 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: "22"
 
       - name: Install dependencies and sync iOS
         run: |
           npm install
           npx cap sync ios
 
+      - name: Install CocoaPods
+        run: |
+          if [ -f ios/App/Podfile ]; then
+            pod install --project-directory=ios/App
+          fi
+
       - name: Build unsigned iOS app
         run: |
-          if [ -f ios/App/Podfile ]; then (cd ios/App && pod install); fi),
-          xcodebuild -workspace ios/App/App.xcworkspace \
-            -scheme App \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+          if [ -d ios/App/App.xcworkspace ]; then
+            xcodebuild \
+              -workspace ios/App/App.xcworkspace \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath build \
+              CODE_SIGN_IDENTITY="" \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO
+          elif [ -d ios/App/App.xcodeproj ]; then
+            xcodebuild \
+              -project ios/App/App.xcodeproj \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath build \
+              CODE_SIGN_IDENTITY="" \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO
+          else
+            echo "No Xcode workspace or project found in ios/App"
+            exit 1
+          fi
 
       - name: Package into IPA
         run: |
+          APP_PATH=$(find build -name "*.app" -type d | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "Built .app not found"
+            exit 1
+          fi
           mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/App.app Payload/
+          cp -R "$APP_PATH" Payload/
           zip -r Aarogya-unsigned.ipa Payload
 
-      - name: Upload IPA
+      - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Aarogya-unsigned-ipa
+          name: Aarogya-iOS-IPA
           path: Aarogya-unsigned.ipa
